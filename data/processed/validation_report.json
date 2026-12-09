@@ -1,0 +1,22 @@
+{
+  "row_count": 234,
+  "missing_required": {
+    "ProviderName": 0,
+    "BillingCurrency": 0,
+    "ChargePeriodStart": 0,
+    "ChargePeriodEnd": 0,
+    "ChargeCategory": 0,
+    "BilledCost": 0,
+    "ServiceName": 0
+  },
+  "duplicate_rows": 0,
+  "providers": [
+    "AWS",
+    "Google Cloud",
+    "Microsoft Azure"
+  ],
+  "currencies": [
+    "USD"
+  ],
+  "negative_billed_cost_rows": 29
+}
