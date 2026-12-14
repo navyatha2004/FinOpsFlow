@@ -1,0 +1,90 @@
+version: 2
+
+models:
+  - name: focus_cost
+    description: FOCUS 1.3 Cost and Usage rows for AWS and Azure mock data. Account, invoice, and price fields are synthetic assumptions documented in README.md.
+    columns:
+      - name: BilledCost
+        data_tests: [not_null]
+      - name: BillingAccountId
+        data_tests: [not_null]
+      - name: BillingAccountName
+        data_tests: [not_null]
+      - name: BillingCurrency
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['USD']
+      - name: BillingPeriodStart
+        data_tests: [not_null]
+      - name: BillingPeriodEnd
+        data_tests: [not_null]
+      - name: ChargeCategory
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Usage', 'Credit']
+      - name: ChargeDescription
+        data_tests: [not_null]
+      - name: ChargePeriodStart
+        data_tests: [not_null]
+      - name: ChargePeriodEnd
+        data_tests: [not_null]
+      - name: ContractedCost
+        data_tests: [not_null]
+      - name: EffectiveCost
+        data_tests: [not_null]
+      - name: HostProviderName
+        data_tests: [not_null]
+      - name: InvoiceIssuerName
+        data_tests: [not_null]
+      - name: ListCost
+        data_tests: [not_null]
+      - name: ServiceCategory
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - AI and Machine Learning
+                  - Analytics
+                  - Business Applications
+                  - Compute
+                  - Databases
+                  - Developer Tools
+                  - Multicloud
+                  - Identity
+                  - Integration
+                  - Internet of Things
+                  - Management and Governance
+                  - Media
+                  - Migration
+                  - Mobile
+                  - Networking
+                  - Security
+                  - Storage
+      - name: ServiceName
+        data_tests: [not_null]
+      - name: ServiceProviderName
+        data_tests: [not_null]
+      - name: Provider
+        data_tests: [not_null]
+      - name: Publisher
+        data_tests: [not_null]
+      - name: SubAccountId
+        data_tests: [not_null]
+      - name: RegionId
+        data_tests: [not_null]
+      - name: RegionName
+        data_tests: [not_null]
+
+  - name: daily_account_service_category
+    columns:
+      - name: UsageDay
+        data_tests: [not_null]
+      - name: BillingAccountId
+        data_tests: [not_null]
+      - name: ServiceCategory
+        data_tests: [not_null]

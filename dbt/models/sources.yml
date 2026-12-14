@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: finopsflow
+    schema: main
+    tables:
+      - name: fact_cloud_cost
+        description: Normalized provider billing rows loaded by scripts/02_clean_and_load_duckdb.py.
+        columns:
+          - name: provider
+          - name: account_id
+          - name: usage_date
+          - name: service
+          - name: region
+          - name: env
+          - name: plan_tier
+          - name: effective_cost
+          - name: unblended_cost
