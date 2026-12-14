@@ -1,0 +1,10 @@
+data/processed/*.duckdb
+data/processed/*.csv
+data/processed/*.parquet
+data/processed/finopsflow_10m/
+__pycache__/
+.env
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
