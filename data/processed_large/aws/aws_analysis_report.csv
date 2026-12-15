@@ -1,0 +1,11 @@
+Metric,Value
+Total Rows,120000.0
+Total Columns,8.0
+Missing Values,54912.0
+Duplicate Rows,129.0
+Unique AWS Accounts,3.0
+Unique Services,7.0
+Unique Regions,4.0
+Invalid Usage Dates,0.0
+Total Unblended Cost,122498.305117
+Total Effective Cost,104439.280304
