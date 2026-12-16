@@ -1,0 +1,11 @@
+Metric,Value
+Total Rows,120000.0
+Total Columns,6.0
+Missing Values,20143.0
+Duplicate Rows,2.0
+Unique Subscriptions,3.0
+Unique Services,5.0
+Unique Regions,4.0
+Invalid Dates,0.0
+Invalid Cost Values,400.0
+Total PreTax Cost,164819.85
