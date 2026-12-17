@@ -1,0 +1,6 @@
+service_description,Record_Count,Total_Cost,Total_Credits
+Vertex AI,24005,56544.75669,-2424.994728
+BigQuery,23883,39115.444951,-1793.648832
+Cloud Storage,24168,32263.892184,-1440.003084
+Kubernetes Engine,23904,32226.218637,-1482.965807
+Compute Engine,24040,27337.68142,-1238.618678

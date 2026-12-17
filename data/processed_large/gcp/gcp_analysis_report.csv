@@ -1,0 +1,12 @@
+Metric,Value
+Total Rows,120000.0
+Total Columns,7.0
+Missing Values,30202.0
+Duplicate Rows,26.0
+Unique Projects,3.0
+Unique Services,5.0
+Unique Regions,4.0
+Invalid Usage Dates,29802.0
+Invalid Cost Values,400.0
+Total Cost,187487.99
+Total Credits,-8380.23
