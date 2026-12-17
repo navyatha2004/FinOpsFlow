@@ -20,7 +20,8 @@ SELECT
     d.total_effective_cost,
     u.total_dau,
     u.total_api_calls,
-    ROUND(d.total_effective_cost / NULLIF(u.total_dau, 0), 4) AS cost_per_dau_usd
+    ROUND(d.total_effective_cost / NULLIF(u.total_dau, 0), 4) AS cost_per_dau_usd,
+    ROUND(d.total_effective_cost / NULLIF(u.total_api_calls, 0), 6) AS cost_per_api_call_usd
 FROM daily_spend d
 JOIN daily_users u USING (usage_date);
 
