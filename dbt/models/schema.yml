@@ -65,6 +65,7 @@ models:
                   - Networking
                   - Security
                   - Storage
+                  - Other
       - name: ServiceName
         data_tests: [not_null]
       - name: ServiceProviderName
