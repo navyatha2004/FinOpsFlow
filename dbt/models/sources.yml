@@ -16,3 +16,11 @@ sources:
           - name: plan_tier
           - name: effective_cost
           - name: unblended_cost
+      - name: raw_telemetry
+        description: Daily application telemetry loaded by scripts/02_clean_and_load_duckdb.py.
+        columns:
+          - name: event_date
+          - name: plan_tier
+          - name: daily_active_users
+          - name: api_calls
+          - name: release_tag

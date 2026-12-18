@@ -89,3 +89,23 @@ models:
         data_tests: [not_null]
       - name: ServiceCategory
         data_tests: [not_null]
+
+  - name: daily_unit_economics_allocation
+    description: Allocates daily shared compute and database costs proportionally to active users by plan tier.
+    columns:
+      - name: usage_day
+        data_tests: [not_null]
+      - name: service_category
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Compute', 'Databases']
+      - name: shared_effective_cost
+        data_tests: [not_null]
+      - name: allocation_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['allocated', 'missing_telemetry', 'zero_active_users']

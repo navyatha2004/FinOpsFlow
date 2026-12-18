@@ -1,6 +1,6 @@
-﻿# FinOpsFlow — Week 1 and Week 2
+# FinOpsFlow — Weeks 1–3
 
-This project focuses on billing ingestion, Parquet, DuckDB, provider normalization, and SQL transformations.
+This project ingests mock cloud billing and product telemetry, normalizes costs with FOCUS-shaped dbt models, and calculates unit economics in DuckDB.
 
 ## Folder structure
 
@@ -35,6 +35,9 @@ Each processed Parquet file contains cleaned, typed columns. AWS, Azure, and GCP
 - `scripts/08_benchmark_clickhouse.py`: load 10 million Parquet rows and time monthly aggregation.
 - `dbt/models/marts/focus_cost.sql`: normalize AWS and Azure into FOCUS 1.3 Cost and Usage.
 - `dbt/models/marts/daily_account_service_category.sql`: aggregate daily spend by account and service category.
+- `dbt/models/marts/daily_unit_economics_allocation.sql`: allocate daily shared compute and database spend to plan tiers in proportion to their active users.
+- `scripts/serve_dashboard_api.py`: expose the dbt unit-economics mart through a local, read-only DuckDB API.
+- `dashboard/`: React and Recharts dashboard for spend, per-user cost, and plan-tier allocations.
 - `clickhouse/compose.yaml`: start a local, single-node ClickHouse LTS instance.
 - `sql/focus_cost_normalized.sql`: common billing schema projection.
 - `sql/unit_economics_daily.sql`: daily cost-per-active-user query.
@@ -69,4 +72,31 @@ The data quality report flags missing required billing fields and unusable DAU d
 The FOCUS model targets version 1.3. It maps AWS `lineItem/UnblendedCost` to `BilledCost` and `reservation/EffectiveCost` to `EffectiveCost`; Azure `PreTaxCost` supplies both cost values because the mock Azure input has no separate amortized cost. Currency, billing account names, invoice issuer, provider/publisher, and missing list or contracted rates are deterministic mock assumptions. Pricing quantity and unit remain null because the inputs do not provide them. Resource IDs are synthetic for EC2 and Azure VM rows. These mock-data checks are not certification of real provider exports.
 
 The FOCUS audit checks mandatory non-null fields, category values, billing and charge period boundaries, credit EffectiveCost rules, and that AWS EC2 and Azure VMs share the same typed 31-column schema. The ClickHouse benchmark performs one warm-up, records five query-cache-disabled monthly aggregation timings, and fails if the median is at least one second.
+
+## Week 3: unit economics and dashboard
+
+The `daily_unit_economics_allocation` dbt mart joins daily telemetry to FOCUS costs in the `Compute` and `Databases` service categories. For each day and category, it calculates cost per active user as shared effective cost divided by total DAU. It allocates that cost to each plan tier in proportion to the tier's share of DAU:
+
+```text
+tier allocated cost = shared service-category cost × tier DAU ÷ total DAU
+```
+
+The allocation preserves the daily category cost when DAU is positive. If telemetry is missing or total DAU is zero, the mart leaves the allocation null and labels the row so it is visible as unallocated. Telemetry is aggregated by plan tier and date; it does not contain individual user identities, so this is a proportional tier allocation rather than user-level billing.
+
+The dashboard reads the dbt table through a local API that opens DuckDB read-only. It does not connect the browser directly to the database. Build the data and start the API from the project root:
+
+```powershell
+dbt build --project-dir dbt --profiles-dir dbt
+python scripts/serve_dashboard_api.py
+```
+
+In a second terminal, start the React dashboard:
+
+```powershell
+cd dashboard
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. The dashboard uses Vite and React with Recharts; current Vite requires Node.js 20.19+ or 22.12+.
 
