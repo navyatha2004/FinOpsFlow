@@ -22,6 +22,16 @@ MODEL_SCHEMA = "finopsflow"
 MODEL_NAME = "daily_unit_economics_allocation"
 
 
+def quote_identifier(identifier):
+    return '"' + identifier.replace('"', '""') + '"'
+
+
+MODEL_RELATION = ".".join(
+    quote_identifier(identifier)
+    for identifier in (DB_PATH.stem, MODEL_SCHEMA, MODEL_NAME)
+)
+
+
 def json_value(value):
     if isinstance(value, (date, datetime)):
         return value.isoformat()
@@ -59,10 +69,10 @@ class DashboardAPIHandler(BaseHTTPRequestHandler):
                 model_exists = connection.execute(
                     """
                     SELECT COUNT(*)
-                    FROM information_schema.tables
-                    WHERE table_schema = ? AND table_name = ?
+                    FROM duckdb_tables()
+                    WHERE database_name = ? AND schema_name = ? AND table_name = ?
                     """,
-                    [MODEL_SCHEMA, MODEL_NAME],
+                    [DB_PATH.stem, MODEL_SCHEMA, MODEL_NAME],
                 ).fetchone()[0]
                 if not model_exists:
                     self.send_json(503, {
@@ -77,7 +87,7 @@ class DashboardAPIHandler(BaseHTTPRequestHandler):
                            total_active_users, total_api_calls, release_tag,
                            shared_effective_cost, allocated_effective_cost,
                            cost_per_active_user, allocation_status
-                    FROM {MODEL_SCHEMA}.{MODEL_NAME}
+                    FROM {MODEL_RELATION}
                     ORDER BY usage_day, service_category, plan_tier
                     """
                 )

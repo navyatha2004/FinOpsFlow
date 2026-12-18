@@ -38,6 +38,7 @@ Each processed Parquet file contains cleaned, typed columns. AWS, Azure, and GCP
 - `dbt/models/marts/daily_unit_economics_allocation.sql`: allocate daily shared compute and database spend to plan tiers in proportion to their active users.
 - `scripts/serve_dashboard_api.py`: expose the dbt unit-economics mart through a local, read-only DuckDB API.
 - `dashboard/`: React and Recharts dashboard for spend, per-user cost, and plan-tier allocations.
+- `dashboard/streamlit_app.py`: Python dashboard that reads the same dbt mart directly from DuckDB.
 - `clickhouse/compose.yaml`: start a local, single-node ClickHouse LTS instance.
 - `sql/focus_cost_normalized.sql`: common billing schema projection.
 - `sql/unit_economics_daily.sql`: daily cost-per-active-user query.
@@ -99,4 +100,16 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. The dashboard uses Vite and React with Recharts; current Vite requires Node.js 20.19+ or 22.12+.
+
+### Streamlit option
+
+The Streamlit dashboard reads the same materialized dbt mart directly from DuckDB in read-only mode, so it does not need the local dashboard API. From the repository root, install the Python requirements and run:
+
+```powershell
+python -m pip install -r requirements.txt
+dbt build --project-dir dbt --profiles-dir dbt
+python -m streamlit run dashboard/streamlit_app.py --server.address 127.0.0.1
+```
+
+Open `http://localhost:8501`. If the raw data has not been ingested yet, first run `python scripts/01_create_datasets.py` and `python scripts/02_clean_and_load_duckdb.py` from the repository root.
 
