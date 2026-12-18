@@ -1,0 +1,4 @@
+plan_tier,Record_Count,Total_Active_Users,Total_API_Calls,Average_Storage_GB,Average_ARPU_USD
+Enterprise,90,151144.0,71031944.0,19493.0,499.0
+Free,90,4004274.0,85671468.0,1809.4,0.0
+Pro,90,869403.0,80428235.0,6668.25,49.0

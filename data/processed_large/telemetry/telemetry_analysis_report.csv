@@ -1,0 +1,13 @@
+Metric,Value
+Total Rows,270.0
+Total Columns,7.0
+Missing Values,49.0
+Duplicate Rows,0.0
+Unique Plan Tiers,3.0
+Unique Release Tags,2.0
+Invalid Event Dates,33.0
+Invalid Numeric Values,16.0
+Total Daily Active Users,5024821.0
+Total API Calls,237131647.0
+Average Storage GB,9323.55
+Average Monthly ARPU USD,182.67
