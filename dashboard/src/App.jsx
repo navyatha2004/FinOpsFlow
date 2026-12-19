@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { fetchUnitEconomics } from './api.js';
 
 const COLORS = {
   Compute: '#6b8afd',
@@ -86,23 +87,18 @@ export default function App() {
   const [state, setState] = useState({ loading: true, error: '' });
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/unit-economics')
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || 'The dashboard API request failed.');
-        return payload.rows;
-      })
+    const controller = new AbortController();
+    fetchUnitEconomics(controller.signal)
       .then((data) => {
-        if (active) {
-          setRows(data);
-          setState({ loading: false, error: '' });
-        }
+        setRows(data);
+        setState({ loading: false, error: '' });
       })
       .catch((error) => {
-        if (active) setState({ loading: false, error: error.message });
+        if (error.name !== 'AbortError') {
+          setState({ loading: false, error: error.message });
+        }
       });
-    return () => { active = false; };
+    return () => controller.abort();
   }, []);
 
   const { daily, tiers } = useMemo(() => summarize(rows, category), [rows, category]);

@@ -101,6 +101,8 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. The dashboard uses Vite and React with Recharts; current Vite requires Node.js 20.19+ or 22.12+.
 
+The Vite development server proxies `/api` to `http://127.0.0.1:8000` by default. Copy `dashboard/.env.example` to `dashboard/.env` and set `DASHBOARD_API_TARGET` when the dashboard API runs on another host or port.
+
 ### Streamlit option
 
 The Streamlit dashboard reads the same materialized dbt mart directly from DuckDB in read-only mode, so it does not need the local dashboard API. From the repository root, install the Python requirements and run:
