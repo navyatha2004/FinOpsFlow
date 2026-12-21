@@ -1,0 +1,10 @@
+finopsflow:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('FINOPSFLOW_DB_PATH', 'data/processed/finopsflow.duckdb') }}"
+      schema: finopsflow
+      threads: 4
+      settings:
+        memory_limit: "4GB"

@@ -1,0 +1,4 @@
+deployed_at,service_name,release_tag,change_note
+2026-10-03T14:00:00,search-api,v2.2.0,query optimization
+2026-10-08T14:00:00,search-api,v2.7.0,cache configuration change
+2026-10-11T14:00:00,data-worker,v2.10.0,query optimization
