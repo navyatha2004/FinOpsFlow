@@ -1,0 +1,8 @@
+Metric,Value
+Original Rows,120000
+Rows After Removing Duplicates,119998
+Duplicate Rows Removed,2
+Remaining Missing Values,400
+Invalid Usage Timestamps,0
+Invalid Cost Values,400
+Invalid Credits Values,0
