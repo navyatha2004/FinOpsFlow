@@ -1,0 +1,14 @@
+FOCUS_Field,Azure_Source_Field
+BillingAccountId,SubscriptionId
+ProviderName,Constant
+ServiceName,MeterCategory
+RegionId,ResourceLocation
+ChargePeriodStart,Date
+ChargePeriodEnd,Derived from Date (provisional)
+BilledCost,PreTaxCost
+EffectiveCost,PreTaxCost (provisional)
+BillingCurrency,Not available in selected source columns
+ChargeCategory,Constant Usage (provisional)
+Tags,Tags
+ResourceId,Not available
+ResourceName,Not available
