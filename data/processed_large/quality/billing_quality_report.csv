@@ -1,0 +1,4 @@
+Provider,Rows,Columns,Duplicate_Rows,Missing_Core_Values,Missing_Cost_Values,Negative_Cost_Values,Quality_Status
+AWS,119871,8,46,0,400,4458,REVIEW
+Azure,119998,6,0,0,400,4744,REVIEW
+GCP,119998,7,3,0,400,0,REVIEW
