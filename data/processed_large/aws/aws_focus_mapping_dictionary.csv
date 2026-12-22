@@ -1,0 +1,14 @@
+FOCUS_Field,AWS_Source_Field
+BillingAccountId,lineItem/UsageAccountId
+ProviderName,Constant
+ServiceName,lineItem/ProductCode
+RegionId,product/region
+ChargePeriodStart,lineItem/UsageStartDate
+ChargePeriodEnd,Derived from UsageStartDate
+BilledCost,lineItem/UnblendedCost
+EffectiveCost,reservation/EffectiveCost
+BillingCurrency,Constant USD
+ChargeCategory,Constant Usage (provisional)
+Tags,Environment and PlanTier tags
+ResourceId,Not available
+ResourceName,Not available
