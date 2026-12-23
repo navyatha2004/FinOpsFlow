@@ -34,6 +34,10 @@ def main():
         for column in FOCUS_COLUMNS
     )
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
+        # Keep export usable on laptops with limited RAM. DuckDB streams COPY
+        # output; limiting worker memory avoids oversized parallel buffers.
+        con.execute("SET memory_limit='1GB'")
+        con.execute("SET threads=1")
         try:
             con.execute(f"SELECT 1 FROM {FOCUS_RELATION} LIMIT 0")
         except duckdb.CatalogException as exc:

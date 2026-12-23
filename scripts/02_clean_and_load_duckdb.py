@@ -119,7 +119,7 @@ def clean_and_load(
     raw_dir="data/raw",
     db_path="data/processed/finopsflow.duckdb",
     processed_dir="data/processed",
-    chunk_size=100_000,
+    chunk_size=10_000,
 ):
     processed_root = Path(processed_dir)
     processed_root.mkdir(parents=True, exist_ok=True)

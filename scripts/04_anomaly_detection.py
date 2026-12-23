@@ -1,10 +1,208 @@
+import argparse
+import json
 import os
+from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
 import duckdb
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import StandardScaler
+
+
+def detect_resource_cost_anomalies(
+    con,
+    out_dir,
+    contamination=0.05,
+    min_history=14,
+):
+    # Aggregate and fit with bounded DuckDB memory/parallelism. The result has
+    # only resource-day rows, but large source tables can otherwise spawn
+    # parallel hash buffers that exceed laptop memory.
+    con.execute("SET memory_limit='1GB'")
+    con.execute("SET threads=1")
+    resource_rows = con.execute("""
+        SELECT
+            CAST(usage_date AS DATE) AS usage_date,
+            provider,
+            account_id,
+            service,
+            region,
+            SUM(effective_cost) AS daily_cost
+        FROM fact_cloud_cost
+        GROUP BY 1, 2, 3, 4, 5
+        ORDER BY 1, 2, 3, 4, 5
+    """).df()
+
+    if resource_rows.empty:
+        raise ValueError("fact_cloud_cost contains no rows to scan")
+
+    resource_rows["usage_date"] = pd.to_datetime(resource_rows["usage_date"])
+    resource_rows["resource_key"] = (
+        resource_rows["provider"].astype(str)
+        + "|"
+        + resource_rows["account_id"].astype(str)
+        + "|"
+        + resource_rows["service"].astype(str)
+        + "|"
+        + resource_rows["region"].astype(str)
+    )
+    resource_rows["resource_label"] = (
+        resource_rows["provider"].astype(str)
+        + "/"
+        + resource_rows["account_id"].astype(str)
+        + "/"
+        + resource_rows["service"].astype(str)
+        + "/"
+        + resource_rows["region"].astype(str)
+    )
+
+    resource_rows = resource_rows.sort_values(
+        ["resource_key", "usage_date"]
+    )
+    resource_rows["observation_count"] = resource_rows.groupby(
+        "resource_key"
+    )["usage_date"].transform("size")
+    resource_rows = resource_rows[
+        resource_rows["observation_count"] >= min_history
+    ].copy()
+    if resource_rows.empty:
+        raise ValueError(
+            f"No resource has at least {min_history} daily spend observations"
+        )
+
+    grouped_cost = resource_rows.groupby("resource_key", sort=False)["daily_cost"]
+    resource_rows["prior_day_cost"] = grouped_cost.shift(1)
+    resource_rows["rolling_7d_cost"] = grouped_cost.transform(
+        lambda values: values.shift(1).rolling(7).mean()
+    )
+    resource_rows["rolling_7d_std"] = grouped_cost.transform(
+        lambda values: values.shift(1).rolling(7).std()
+    )
+    resource_rows["cost_change_pct"] = (
+        (resource_rows["daily_cost"] - resource_rows["prior_day_cost"])
+        / resource_rows["prior_day_cost"].replace(0, np.nan)
+    )
+    resource_rows["pct_vs_rolling_7d"] = (
+        (resource_rows["daily_cost"] - resource_rows["rolling_7d_cost"])
+        / resource_rows["rolling_7d_cost"].replace(0, np.nan)
+    )
+    resource_rows["day_of_week"] = resource_rows["usage_date"].dt.dayofweek
+    resource_mean = grouped_cost.transform("mean")
+    resource_std = grouped_cost.transform("std").replace(0, np.nan)
+    resource_rows["daily_cost_z"] = (
+        (resource_rows["daily_cost"] - resource_mean) / resource_std
+    )
+    resource_rows["prior_day_cost_z"] = (
+        (resource_rows["prior_day_cost"] - resource_mean) / resource_std
+    )
+    resource_rows["rolling_7d_cost_z"] = (
+        (resource_rows["rolling_7d_cost"] - resource_mean) / resource_std
+    )
+
+    feature_columns = [
+        "daily_cost_z",
+        "prior_day_cost_z",
+        "rolling_7d_cost_z",
+        "cost_change_pct",
+        "pct_vs_rolling_7d",
+        "day_of_week",
+    ]
+    feature_rows = resource_rows[feature_columns].replace(
+        [np.inf, -np.inf], np.nan
+    ).fillna(0.0)
+    scaler = StandardScaler()
+    scaled_features = scaler.fit_transform(feature_rows)
+    model = IsolationForest(
+        n_estimators=200,
+        contamination=contamination,
+        random_state=42,
+        n_jobs=-1,
+    )
+    predictions = model.fit_predict(scaled_features)
+    resource_rows["anomaly"] = predictions == -1
+    resource_rows["anomaly_score"] = -model.decision_function(scaled_features)
+
+    anomalies = resource_rows
+    anomalies["usage_date"] = anomalies["usage_date"].dt.strftime("%Y-%m-%d")
+    anomalies["anomaly_status"] = np.where(
+        anomalies["anomaly"], "ANOMALY", "NORMAL"
+    )
+    output_columns = [
+        "usage_date",
+        "resource_key",
+        "resource_label",
+        "provider",
+        "account_id",
+        "service",
+        "region",
+        "daily_cost",
+        "prior_day_cost",
+        "rolling_7d_cost",
+        "pct_vs_rolling_7d",
+        "anomaly_score",
+        "anomaly_status",
+    ]
+    anomalies = anomalies[output_columns].sort_values(
+        ["usage_date", "resource_key"]
+    )
+    output_path = os.path.join(out_dir, "resource_cost_anomalies.csv")
+    anomalies.to_csv(output_path, index=False)
+    return anomalies
+
+
+def trigger_webhook(webhook_url, anomalies):
+    latest_date = anomalies["usage_date"].max()
+    latest_anomalies = anomalies[
+        (anomalies["usage_date"] == latest_date)
+        & (anomalies["anomaly_status"] == "ANOMALY")
+    ]
+    if latest_anomalies.empty:
+        print(f"No latest-day resource anomalies for {latest_date}; webhook not sent")
+        return
+
+    serializable_anomalies = latest_anomalies.where(
+        pd.notna(latest_anomalies), None
+    ).to_dict(orient="records")
+    payload = {
+        "event": "finopsflow.cost_anomaly",
+        "detected_at": datetime.now(timezone.utc).isoformat(),
+        "usage_date": latest_date,
+        "anomaly_count": len(latest_anomalies),
+        "anomalies": serializable_anomalies,
+    }
+    request = Request(
+        webhook_url,
+        data=json.dumps(payload, default=str).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=10) as response:
+            status = response.status
+            if status < 200 or status >= 300:
+                raise RuntimeError(f"Webhook returned HTTP {status}")
+    except HTTPError as error:
+        raise RuntimeError(
+            f"Webhook returned HTTP {error.code}: {error.reason}"
+        ) from error
+    except URLError as error:
+        raise RuntimeError(f"Webhook request failed: {error.reason}") from error
+
+    print(
+        f"Webhook sent for {len(latest_anomalies)} anomaly(s) "
+        f"on {latest_date}"
+    )
 
 
 def run_anomaly_detection(
     db_path="data/processed/finopsflow.duckdb",
     out_dir="data/processed",
+    webhook_url=None,
+    contamination=0.05,
+    min_history=14,
 ):
     os.makedirs(out_dir, exist_ok=True)
     con = duckdb.connect(db_path)
@@ -151,10 +349,71 @@ def run_anomaly_detection(
 
     print("=== Day-of-Week-Aware CPD & Spend Check (Nov 8 onward) ===")
     print(anomalies_df.to_string(index=False))
+
+    resource_anomalies = detect_resource_cost_anomalies(
+        con,
+        out_dir,
+        contamination=contamination,
+        min_history=min_history,
+    )
+    con.register("resource_anomalies_df", resource_anomalies)
+    con.execute("CREATE SCHEMA IF NOT EXISTS finopsflow.finopsflow")
+    con.execute(
+        "CREATE OR REPLACE TABLE finopsflow.finopsflow.fact_resource_cost_anomalies "
+        "AS SELECT * FROM resource_anomalies_df"
+    )
+    con.unregister("resource_anomalies_df")
+    print(
+        "\n=== Isolation Forest Resource Cost Scan ==="
+        f"\nDetected {int(resource_anomalies['anomaly_status'].eq('ANOMALY').sum())} "
+        "resource-day anomaly(s)"
+    )
+    print(
+        resource_anomalies[
+            resource_anomalies["anomaly_status"] == "ANOMALY"
+        ].tail(10).to_string(index=False)
+    )
+    if webhook_url:
+        trigger_webhook(webhook_url, resource_anomalies)
+    else:
+        print("No ANOMALY_WEBHOOK_URL configured; webhook not sent")
+
     print(f"\nExported CSVs to: {out_dir}")
 
     con.close()
 
 
 if __name__ == "__main__":
-    run_anomaly_detection()
+    parser = argparse.ArgumentParser(
+        description="Detect resource cost anomalies and optionally post a webhook."
+    )
+    parser.add_argument(
+        "--db-path",
+        default="data/processed/finopsflow.duckdb",
+    )
+    parser.add_argument(
+        "--out-dir",
+        default="data/processed",
+    )
+    parser.add_argument(
+        "--webhook-url",
+        default=os.environ.get("ANOMALY_WEBHOOK_URL"),
+    )
+    parser.add_argument(
+        "--contamination",
+        type=float,
+        default=0.05,
+    )
+    parser.add_argument(
+        "--min-history",
+        type=int,
+        default=14,
+    )
+    args = parser.parse_args()
+    run_anomaly_detection(
+        db_path=args.db_path,
+        out_dir=args.out_dir,
+        webhook_url=args.webhook_url,
+        contamination=args.contamination,
+        min_history=args.min_history,
+    )

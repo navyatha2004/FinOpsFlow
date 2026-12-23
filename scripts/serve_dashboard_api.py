@@ -20,6 +20,7 @@ if not DB_PATH.is_absolute():
 
 MODEL_SCHEMA = "finopsflow"
 MODEL_NAME = "daily_unit_economics_allocation"
+ANOMALY_TABLE_NAME = "fact_resource_cost_anomalies"
 
 
 def quote_identifier(identifier):
@@ -29,6 +30,10 @@ def quote_identifier(identifier):
 MODEL_RELATION = ".".join(
     quote_identifier(identifier)
     for identifier in (DB_PATH.stem, MODEL_SCHEMA, MODEL_NAME)
+)
+ANOMALY_RELATION = ".".join(
+    quote_identifier(identifier)
+    for identifier in (DB_PATH.stem, MODEL_SCHEMA, ANOMALY_TABLE_NAME)
 )
 
 
@@ -54,6 +59,49 @@ class DashboardAPIHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/health":
             self.send_json(200, {"status": "ok", "database_exists": DB_PATH.exists()})
+            return
+        if path == "/api/anomalies":
+            if not DB_PATH.exists():
+                self.send_json(503, {
+                    "error": f"DuckDB file not found: {DB_PATH}. Run the ingestion and anomaly scan first."
+                })
+                return
+            try:
+                with duckdb.connect(str(DB_PATH), read_only=True) as connection:
+                    table_exists = connection.execute(
+                        """
+                        SELECT COUNT(*)
+                        FROM duckdb_tables()
+                        WHERE database_name = ? AND schema_name = ? AND table_name = ?
+                        """,
+                        [DB_PATH.stem, MODEL_SCHEMA, ANOMALY_TABLE_NAME],
+                    ).fetchone()[0]
+                    if not table_exists:
+                        self.send_json(503, {
+                            "error": "The resource anomaly table is missing. "
+                                     "Run python scripts/04_anomaly_detection.py first."
+                        })
+                        return
+                    cursor = connection.execute(
+                        f"""
+                        SELECT usage_date, resource_label, provider, account_id,
+                               service, region, daily_cost, prior_day_cost,
+                               rolling_7d_cost, pct_vs_rolling_7d,
+                               anomaly_score, anomaly_status
+                        FROM {ANOMALY_RELATION}
+                        WHERE anomaly_status = 'ANOMALY'
+                        ORDER BY usage_date DESC, anomaly_score DESC
+                        LIMIT 100
+                        """
+                    )
+                    columns = [description[0] for description in cursor.description]
+                    rows = [
+                        {column: json_value(value) for column, value in zip(columns, row)}
+                        for row in cursor.fetchall()
+                    ]
+                self.send_json(200, {"rows": rows})
+            except (duckdb.Error, OSError) as error:
+                self.send_json(500, {"error": f"Could not read anomaly results: {error}"})
             return
         if path != "/api/unit-economics":
             self.send_json(404, {"error": "Endpoint not found"})
@@ -109,6 +157,7 @@ def main():
     port = int(os.environ.get("DASHBOARD_API_PORT", "8000"))
     server = ThreadingHTTPServer((host, port), DashboardAPIHandler)
     print(f"FinOpsFlow dashboard API: http://{host}:{port}/api/unit-economics")
+    print(f"FinOpsFlow anomaly API: http://{host}:{port}/api/anomalies")
     print(f"Read-only DuckDB: {DB_PATH}")
     try:
         server.serve_forever()
