@@ -8,11 +8,12 @@ import {
   Cell,
   Legend,
   ResponsiveContainer,
+  Sankey,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { fetchUnitEconomics } from './api.js';
+import { fetchAnomalies, fetchUnitEconomics } from './api.js';
 
 const COLORS = {
   Compute: '#6b8afd',
@@ -34,6 +35,7 @@ function summarize(rows, categoryFilter) {
   const dateMap = new Map();
   const tierMap = new Map();
   const dailyTierSeen = new Set();
+  const dailyPremiumTierSeen = new Set();
   const dailyCostSeen = new Set();
 
   for (const row of selected) {
@@ -43,6 +45,7 @@ function summarize(rows, categoryFilter) {
       database_cost: 0,
       daily_active_users: 0,
       allocated_cost: 0,
+      premium_active_users: 0,
       release_tag: row.release_tag,
     };
     const costKey = `${row.usage_day}|${row.service_category}`;
@@ -56,6 +59,13 @@ function summarize(rows, categoryFilter) {
       if (!dailyTierSeen.has(tierKey)) {
         day.daily_active_users += Number(row.tier_active_users || 0);
         dailyTierSeen.add(tierKey);
+      }
+      if (
+        ['Pro', 'Enterprise'].includes(row.plan_tier)
+        && !dailyPremiumTierSeen.has(tierKey)
+      ) {
+        day.premium_active_users += Number(row.tier_active_users || 0);
+        dailyPremiumTierSeen.add(tierKey);
       }
     }
     if (row.allocation_status === 'allocated' && row.plan_tier) {
@@ -71,6 +81,126 @@ function summarize(rows, categoryFilter) {
   return { daily, tiers: [...tierMap.values()].sort((a, b) => a.plan_tier.localeCompare(b.plan_tier)) };
 }
 
+function buildSankey(rows, categoryFilter, costPerUser) {
+  const selected = categoryFilter === 'All'
+    ? rows
+    : rows.filter((row) => row.service_category === categoryFilter);
+  const categoryCosts = new Map();
+  const tierCosts = new Map();
+  const seenCategoryCosts = new Set();
+
+  for (const row of selected) {
+    const categoryCostKey = `${row.usage_day}|${row.service_category}`;
+    if (!seenCategoryCosts.has(categoryCostKey)) {
+      categoryCosts.set(
+        row.service_category,
+        (categoryCosts.get(row.service_category) || 0)
+          + Number(row.shared_effective_cost || 0),
+      );
+      seenCategoryCosts.add(categoryCostKey);
+    }
+
+    if (row.allocation_status === 'allocated' && row.plan_tier) {
+      const tierCostKey = `${row.service_category}|${row.plan_tier}`;
+      tierCosts.set(
+        tierCostKey,
+        (tierCosts.get(tierCostKey) || 0)
+          + Number(row.allocated_effective_cost || 0),
+      );
+    }
+  }
+
+  const categories = [...categoryCosts.keys()].sort();
+  const tiers = [...new Set(
+    [...tierCosts.keys()].map((key) => key.split('|')[1]),
+  )].sort();
+  const nodes = [{ name: 'Total Cloud Spend' }];
+  const categoryNodeIndexes = new Map();
+  const tierNodeIndexes = new Map();
+
+  categories.forEach((category) => {
+    categoryNodeIndexes.set(category, nodes.length);
+    nodes.push({ name: category });
+  });
+  tiers.forEach((tier) => {
+    tierNodeIndexes.set(tier, nodes.length);
+    nodes.push({ name: tier });
+  });
+  const metricIndex = nodes.length;
+  nodes.push({ name: `Cost / Active User · ${money(costPerUser, 4)}` });
+
+  const links = [];
+  categories.forEach((category) => {
+    const categoryCost = categoryCosts.get(category) || 0;
+    if (categoryCost > 0) {
+      links.push({
+        source: 0,
+        target: categoryNodeIndexes.get(category),
+        value: categoryCost,
+      });
+    }
+  });
+  categories.forEach((category) => {
+    tiers.forEach((tier) => {
+      const tierCost = tierCosts.get(`${category}|${tier}`) || 0;
+      if (tierCost > 0) {
+        links.push({
+          source: categoryNodeIndexes.get(category),
+          target: tierNodeIndexes.get(tier),
+          value: tierCost,
+        });
+      }
+    });
+  });
+  tiers.forEach((tier) => {
+    const tierTotal = [...tierCosts.entries()]
+      .filter(([key]) => key.endsWith(`|${tier}`))
+      .reduce((sum, [, value]) => sum + value, 0);
+    if (tierTotal > 0) {
+      links.push({
+        source: tierNodeIndexes.get(tier),
+        target: metricIndex,
+        value: tierTotal,
+      });
+    }
+  });
+
+  return links.length > 0 ? { nodes, links } : null;
+}
+
+function buildWaterfall(totals) {
+  const { computeSpend, databaseSpend, allocated, unallocated } = totals;
+  return [
+    { name: 'Total spend', base: 0, amount: totals.spend, fill: COLORS.Compute },
+    { name: 'Compute', base: 0, amount: computeSpend, fill: COLORS.Compute },
+    { name: 'Databases', base: computeSpend, amount: databaseSpend, fill: COLORS.Databases },
+    { name: 'Allocated', base: 0, amount: allocated, fill: COLORS.Pro },
+    { name: 'Unallocated', base: allocated, amount: unallocated, fill: COLORS.Enterprise },
+  ];
+}
+
+function SankeyNode({ x, y, width, height, payload }) {
+  const metricNode = payload.name.startsWith('Cost / Active User');
+  const fill = payload.name === 'Total Cloud Spend'
+    ? COLORS.Compute
+    : COLORS[payload.name] || COLORS.Untagged;
+  return (
+    <g>
+      <rect x={x} y={y} width={width} height={height} rx={3} fill={fill} />
+      <text
+        x={metricNode ? x - 8 : x + width + 8}
+        y={y + height / 2}
+        dy="0.35em"
+        textAnchor={metricNode ? 'end' : 'start'}
+        fill="#d8e2ef"
+        fontSize="10"
+      >
+        {payload.name}
+      </text>
+    </g>
+  );
+}
+
 function MetricCard({ label, value, detail, accent }) {
   return (
     <article className="metric-card">
@@ -83,8 +213,10 @@ function MetricCard({ label, value, detail, accent }) {
 
 export default function App() {
   const [rows, setRows] = useState([]);
+  const [anomalies, setAnomalies] = useState([]);
   const [category, setCategory] = useState('All');
   const [state, setState] = useState({ loading: true, error: '' });
+  const [anomalyState, setAnomalyState] = useState({ loading: true, error: '' });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,19 +233,50 @@ export default function App() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchAnomalies(controller.signal)
+      .then((data) => {
+        setAnomalies(data);
+        setAnomalyState({ loading: false, error: '' });
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          setAnomalyState({ loading: false, error: error.message });
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
   const { daily, tiers } = useMemo(() => summarize(rows, category), [rows, category]);
   const totals = useMemo(() => {
-    const spend = daily.reduce((sum, day) => sum + day.compute_cost + day.database_cost, 0);
+    const computeSpend = daily.reduce((sum, day) => sum + day.compute_cost, 0);
+    const databaseSpend = daily.reduce((sum, day) => sum + day.database_cost, 0);
+    const spend = computeSpend + databaseSpend;
     const activeUserDays = daily.reduce((sum, day) => sum + day.daily_active_users, 0);
+    const premiumActiveUserDays = daily.reduce((sum, day) => sum + day.premium_active_users, 0);
+    const premiumAllocatedSpend = tiers
+      .filter((tier) => ['Pro', 'Enterprise'].includes(tier.plan_tier))
+      .reduce((sum, tier) => sum + tier.allocated_cost, 0);
     const allocated = daily.reduce((sum, day) => sum + day.allocated_cost, 0);
     return {
       spend,
+      computeSpend,
+      databaseSpend,
       activeUserDays,
+      premiumActiveUserDays,
+      premiumAllocatedSpend,
       allocated,
       costPerUser: activeUserDays ? spend / activeUserDays : 0,
+      premiumCostPerUser: premiumActiveUserDays ? premiumAllocatedSpend / premiumActiveUserDays : 0,
       unallocated: Math.max(0, spend - allocated),
     };
-  }, [daily]);
+  }, [daily, tiers]);
+  const sankeyData = useMemo(
+    () => buildSankey(rows, category, totals.costPerUser),
+    [rows, category, totals.costPerUser],
+  );
+  const waterfallData = useMemo(() => buildWaterfall(totals), [totals]);
 
   const tableRows = useMemo(() => {
     const unique = new Map();
@@ -172,7 +335,61 @@ export default function App() {
             <MetricCard label="Shared infrastructure spend" value={money(totals.spend)} detail="Compute + Databases" accent="blue" />
             <MetricCard label="Active user-days" value={totals.activeUserDays.toLocaleString()} detail="Sum of daily active users" accent="green" />
             <MetricCard label="Cost per active user-day" value={money(totals.costPerUser, 4)} detail="Shared spend ÷ active user-days" accent="purple" />
+            <MetricCard label="Allocated cost per premium user-day" value={money(totals.premiumCostPerUser, 4)} detail="Pro + Enterprise allocated spend ÷ their user-days" accent="orange" />
             <MetricCard label="Unallocated spend" value={money(totals.unallocated)} detail="Days without usable DAU" accent="orange" />
+          </section>
+
+          <section className="panel waterfall-panel">
+            <div className="panel-heading">
+              <div><p className="eyebrow">ALLOCATION WATERFALL</p><h2>Spend components and coverage</h2></div>
+              <span className="panel-meta">USD / selected period</span>
+            </div>
+            <div className="chart-wrap waterfall-wrap">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={waterfallData} margin={{ top: 18, right: 8, left: 4, bottom: 0 }}>
+                  <CartesianGrid stroke="#253143" strokeDasharray="4 5" vertical={false} />
+                  <XAxis dataKey="name" tickLine={false} axisLine={false} />
+                  <YAxis tickFormatter={(value) => `$${value}`} tickLine={false} axisLine={false} width={54} />
+                  <Tooltip contentStyle={{ background: '#182231', border: '1px solid #2d3c51', borderRadius: 10 }} formatter={(value) => money(value)} />
+                  <Bar dataKey="base" stackId="waterfall" fill="transparent" isAnimationActive={false} />
+                  <Bar dataKey="amount" stackId="waterfall" radius={[6, 6, 0, 0]}>
+                    {waterfallData.map((item) => <Cell key={item.name} fill={item.fill} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          <section className="panel anomaly-panel">
+            <div className="panel-heading">
+              <div><p className="eyebrow">WEEK 4 MONITOR</p><h2>Latest resource cost anomalies</h2></div>
+              <span className="panel-meta">{anomalies.length} latest flagged resources</span>
+            </div>
+            <p className="footnote">Isolation Forest flags the configured 5% most unusual resource-day patterns. A flag can reflect a cost increase or decrease; review the variance and context before treating it as a spend incident.</p>
+            {anomalyState.loading && <div className="notice">Loading Isolation Forest results…</div>}
+            {anomalyState.error && <div className="notice error">{anomalyState.error}</div>}
+            {!anomalyState.loading && !anomalyState.error && anomalies.length === 0 && (
+              <div className="notice">No resource anomalies were found in the latest scan.</div>
+            )}
+            {!anomalyState.loading && !anomalyState.error && anomalies.length > 0 && (
+              <div className="table-scroll anomaly-scroll">
+                <table>
+                  <thead><tr><th>Date</th><th>Resource</th><th>Daily cost</th><th>7-day baseline</th><th>Variance</th><th>Score</th></tr></thead>
+                  <tbody>
+                    {anomalies.slice(0, 10).map((row) => (
+                      <tr key={`${row.usage_date}-${row.resource_label}`}>
+                        <td>{row.usage_date}</td>
+                        <td>{row.resource_label}</td>
+                        <td>{money(row.daily_cost)}</td>
+                        <td>{money(row.rolling_7d_cost)}</td>
+                        <td>{Number(row.pct_vs_rolling_7d || 0).toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 1 })}</td>
+                        <td>{Number(row.anomaly_score || 0).toFixed(4)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <section className="chart-grid">
@@ -219,6 +436,33 @@ export default function App() {
                 </ResponsiveContainer>
               </div>
             </article>
+          </section>
+
+          <section className="panel sankey-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">COST FLOW</p>
+                <h2>Cloud spend → business unit → cost per unit</h2>
+              </div>
+              <span className="panel-meta">PLAN TIER / ACTIVE USER-DAY</span>
+            </div>
+            <div className="sankey-wrap">
+              {sankeyData ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <Sankey
+                    data={sankeyData}
+                    node={SankeyNode}
+                    nodePadding={18}
+                    nodeWidth={12}
+                    link={{ stroke: '#6b8afd', strokeOpacity: 0.28 }}
+                    margin={{ top: 18, right: 180, bottom: 18, left: 120 }}
+                  />
+                </ResponsiveContainer>
+              ) : (
+                <div className="notice">No allocated spend is available for this view.</div>
+              )}
+            </div>
+            <p className="footnote">The final node is the exact filtered cost-per-active-user-day metric. Link widths preserve allocated spend.</p>
           </section>
 
           <section className="panel table-panel">

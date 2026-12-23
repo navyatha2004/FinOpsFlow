@@ -5,9 +5,12 @@ services:
     ports:
       - "127.0.0.1:8123:8123"
       - "127.0.0.1:9000:9000"
+    environment:
+      CLICKHOUSE_USER: finopsflow
+      CLICKHOUSE_PASSWORD: finopsflow
     volumes:
       - clickhouse_data:/var/lib/clickhouse
-      - ../data/processed/finopsflow_10m:/var/lib/clickhouse/user_files/finopsflow_10m:ro
+      - ../data/processed/finopsflow_10m:/var/lib/clickhouse/user_files/finopsflow_10m
     ulimits:
       nofile:
         soft: 262144

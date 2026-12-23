@@ -1,0 +1,30 @@
+services:
+  superset:
+    build: .
+    container_name: finopsflow-superset
+    ports:
+      - "127.0.0.1:8088:8088"
+    environment:
+      SUPERSET_SECRET_KEY: "finopsflow-local-demo-change-me"
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin
+      ADMIN_EMAIL: admin@localhost
+    volumes:
+      - ../data/processed/focus_cost.parquet:/app/input/focus_cost.parquet:ro
+      - ../data/processed/telemetry/daily_app_telemetry.parquet:/app/input/daily_app_telemetry.parquet:ro
+      - ../data/processed/resource_cost_anomalies.csv:/app/input/resource_cost_anomalies.csv:ro
+      - superset_home:/app/superset_home
+    command: >-
+      /bin/sh -c "/app/.venv/bin/python /app/init_superset_db.py &&
+      superset db upgrade &&
+      (superset fab create-admin --username $${ADMIN_USERNAME} --firstname FinOps --lastname Admin --email $${ADMIN_EMAIL} --password $${ADMIN_PASSWORD} || true) &&
+      superset init &&
+      gunicorn --workers 2 --timeout 120 --bind 0.0.0.0:8088 'superset.app:create_app()'"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8088/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  superset_home:
