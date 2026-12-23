@@ -1,0 +1,22 @@
+FOCUSColumn,FeatureLevel,Present,NullPolicy,NullCount,BlankCount,Status
+BilledCost,Mandatory,True,Nulls not allowed,1200.0,0.0,NULL_VIOLATION
+BillingAccountId,Mandatory,True,Nulls not allowed,119998.0,0.0,NULL_VIOLATION
+BillingAccountName,Mandatory,True,Conditional: null only if provider does not support display names,359867.0,0.0,CONDITIONAL_NULL_REVIEW
+BillingCurrency,Mandatory,True,Nulls not allowed,239996.0,0.0,NULL_VIOLATION
+BillingPeriodEnd,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+BillingPeriodStart,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+ChargeCategory,Mandatory,True,Nulls not allowed,0.0,0.0,PRESENT_VALID
+ChargeClass,Mandatory,False,Conditional: null for non-corrections or current-period corrections,,,MISSING_COLUMN
+ChargeDescription,Mandatory,False,Should not be null; nulls are permitted,,,MISSING_COLUMN
+ChargePeriodEnd,Mandatory,True,Nulls not allowed,0.0,0.0,PRESENT_VALID
+ChargePeriodStart,Mandatory,True,Nulls not allowed,0.0,0.0,PRESENT_VALID
+ContractedCost,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+EffectiveCost,Mandatory,True,Nulls not allowed,800.0,0.0,NULL_VIOLATION
+InvoiceIssuer,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+ListCost,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+PricingQuantity,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+PricingUnit,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+Provider,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+Publisher,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+ServiceCategory,Mandatory,False,Nulls not allowed,,,MISSING_COLUMN
+ServiceName,Mandatory,True,Nulls not allowed,0.0,0.0,PRESENT_VALID

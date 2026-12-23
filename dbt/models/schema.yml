@@ -1,0 +1,46 @@
+version: 2
+
+models:
+  - name: stg_focus_billing
+    description: "Staging view for unified AWS, Azure and GCP billing records."
+    columns:
+      - name: ProviderName
+        description: "Cloud provider name."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Amazon Web Services
+                  - Microsoft Azure
+                  - Google Cloud
+
+      - name: SourceCloud
+        description: "Source cloud identifier."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - AWS
+                  - Azure
+                  - GCP
+
+      - name: ChargePeriodStart
+        description: "Start of the billing charge period."
+        data_tests:
+          - not_null
+
+      - name: ChargePeriodEnd
+        description: "End of the billing charge period."
+        data_tests:
+          - not_null
+
+  - name: daily_provider_service_cost
+    description: "Daily cost aggregation by provider and service."
+
+  - name: monthly_provider_cost
+    description: "Monthly cost aggregation by provider."
+
+  - name: provider_service_summary
+    description: "Cost summary by provider and service."

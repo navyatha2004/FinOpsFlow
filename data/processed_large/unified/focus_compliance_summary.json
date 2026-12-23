@@ -1,0 +1,14 @@
+{
+    "specification": "FOCUS 1.0",
+    "dataset_rows": 359867,
+    "dataset_columns": 19,
+    "mandatory_columns_checked": 21,
+    "mandatory_columns_present": 9,
+    "mandatory_columns_missing": 12,
+    "null_violations": 4,
+    "conditional_null_reviews": 1,
+    "recommended_values_missing": 0,
+    "blank_value_issues": 0,
+    "strict_compliance": false,
+    "note": "Column-level preliminary audit. Full FOCUS conformance validation, semantic mapping and source reconciliation remain necessary."
+}
