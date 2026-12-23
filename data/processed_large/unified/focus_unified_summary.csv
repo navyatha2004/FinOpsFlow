@@ -1,0 +1,4 @@
+SourceCloud,RowCount,MissingBillingCurrency,MissingBilledCost
+AWS,119871,0,400
+Azure,119998,119998,400
+GCP,119998,119998,400

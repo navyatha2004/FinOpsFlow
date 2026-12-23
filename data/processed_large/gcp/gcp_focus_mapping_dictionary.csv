@@ -1,0 +1,18 @@
+FOCUS_Field,GCP_Source_Field
+ProjectId,project_id
+BillingAccountId,Not available
+ProviderName,Constant: Google Cloud
+ServiceName,service_description
+RegionId,location_region
+ChargePeriodStart,usage_start_time
+ChargePeriodEnd,Derived from usage_start_time + 1 day (provisional)
+BilledCost,cost
+EffectiveCost,cost + credits_amount (provisional)
+BillingCurrency,Not available
+ChargeCategory,Constant: Usage (provisional)
+Tags,labels
+ResourceId,Not available
+ResourceName,Not available
+SkuPriceId,Not available
+ConsumedQuantity,Not available
+ConsumedUnit,Not available
