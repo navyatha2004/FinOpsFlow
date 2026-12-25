@@ -121,7 +121,44 @@ python -m pip install -r requirements-spark.txt
 python scripts/09_spark_unit_economics.py
 ```
 
-The result is written to `data/processed/spark/daily_unit_economics.parquet`. The script uses the running Python interpreter for both Spark processes and applies a PyArrow write for the small aggregate output to avoid Hadoop `winutils.exe` requirements on Windows. It leaves Spark's master unset by default so an existing Databricks cluster can be used; standalone PySpark uses local mode. Running on Databricks still requires a workspace, authentication, and cloud-accessible input/output paths.
+The local result is written to `data/processed/spark/daily_unit_economics.parquet`. The script uses the running Python interpreter for both Spark processes and applies a PyArrow write for the small aggregate output to avoid Hadoop `winutils.exe` requirements on Windows. It leaves Spark's master unset by default so an attached Databricks session can be used; standalone PySpark uses local mode.
+
+### Databricks workspace option
+
+`databricks/notebooks/unit_economics.py` is the Databricks-native notebook version of the Spark mart. It reads the FOCUS and telemetry Parquet inputs from a Unity Catalog Volume, aggregates shared Compute and Database cost by day, allocates cost per active user, writes a Parquet result to the Volume, and publishes the result as a Delta table.
+
+To deploy it to your workspace:
+
+1. Install the Databricks CLI and authenticate with a named profile:
+
+   ```powershell
+   databricks auth login --host https://<workspace-host> --profile <profile-name>
+   ```
+
+2. Create a managed Volume (or choose an existing one), then upload the two inputs:
+
+   ```powershell
+   databricks volumes create <catalog> <schema> <volume> MANAGED --profile <profile-name>
+   databricks fs cp data/processed/focus_cost.parquet dbfs:/Volumes/<catalog>/<schema>/<volume>/focus_cost.parquet --profile <profile-name>
+   databricks fs cp data/processed/telemetry/daily_app_telemetry.parquet dbfs:/Volumes/<catalog>/<schema>/<volume>/daily_app_telemetry.parquet --profile <profile-name>
+   ```
+
+3. Import the notebook to your workspace and create a notebook task using Serverless compute:
+
+   ```powershell
+   databricks workspace import "/Users/<workspace-user>/FinOpsFlow Unit Economics" --file databricks/notebooks/unit_economics.py --format SOURCE --language PYTHON --profile <profile-name>
+   ```
+
+The notebook defaults to `/Volumes/workspace/default/finopsflow_data`. Update `VOLUME_PATH` in the first code cell if you use a different Volume. On a successful run, the output table is `workspace.default.finopsflow_daily_unit_economics`. Serverless notebook compute runs Python/Spark; a SQL warehouse is for SQL-only work.
+
+After a successful Databricks run, copy its Parquet output back to the local project so Superset can report from the Spark result:
+
+```powershell
+databricks fs cp -r dbfs:/Volumes/workspace/default/finopsflow_data/daily_unit_economics data/processed/databricks/daily_unit_economics --profile <profile-name>
+docker compose -f superset/compose.yaml up --build -d
+```
+
+When the Databricks output is present, the Superset initializer loads it into its local DuckDB reporting copy. If it is absent, Superset derives the same mart from the local FOCUS and telemetry Parquet inputs. Generated Databricks and local Spark outputs are ignored by Git.
 
 ### Apache Superset option
 

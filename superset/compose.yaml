@@ -13,6 +13,7 @@ services:
       - ../data/processed/focus_cost.parquet:/app/input/focus_cost.parquet:ro
       - ../data/processed/telemetry/daily_app_telemetry.parquet:/app/input/daily_app_telemetry.parquet:ro
       - ../data/processed/resource_cost_anomalies.csv:/app/input/resource_cost_anomalies.csv:ro
+      - ../data/processed/databricks:/app/input/databricks:ro
       - superset_home:/app/superset_home
     command: >-
       /bin/sh -c "/app/.venv/bin/python /app/init_superset_db.py &&

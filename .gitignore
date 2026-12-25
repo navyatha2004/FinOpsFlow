@@ -2,6 +2,8 @@ data/processed/*.duckdb
 data/processed/*.csv
 data/processed/*.parquet
 data/processed/finopsflow_10m/
+data/processed/spark/
+data/processed/databricks/
 __pycache__/
 .env
 dbt/target/
@@ -10,3 +12,4 @@ dbt/logs/
 dbt/.user.yml
 dashboard/node_modules/
 dashboard/dist/
+.vscode/
