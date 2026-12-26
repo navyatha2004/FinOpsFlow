@@ -4,66 +4,104 @@ import pandas as pd
 
 RAW_FILE = Path("data/raw/azure/azure_billing_messy.csv")
 OUTPUT_DIR = Path("data/processed_large/azure")
+
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-df = pd.read_csv(RAW_FILE, low_memory=False)
+OUTPUT_FILE = OUTPUT_DIR / "azure_cleaned.csv"
+REPORT_FILE = OUTPUT_DIR / "azure_cleaning_report.csv"
 
-original_rows = len(df)
 
-# Remove exact duplicate records
-df = df.drop_duplicates().copy()
+def clean_azure_data():
 
-# Convert cost to numeric
-df["PreTaxCost"] = pd.to_numeric(
-    df["PreTaxCost"].astype(str).str.replace(",", "", regex=False),
-    errors="coerce"
-)
+    if not RAW_FILE.exists():
+        raise FileNotFoundError(
+            f"Azure raw dataset not found: {RAW_FILE}"
+        )
 
-# Parse mixed date formats
-df["Date"] = pd.to_datetime(
-    df["Date"],
-    errors="coerce",
-    format="mixed",
-    utc=True
-)
+    # Read raw Azure billing data
+    df = pd.read_csv(RAW_FILE, low_memory=False)
 
-# Clean text columns
-text_columns = [
-    "SubscriptionId",
-    "MeterCategory",
-    "ResourceLocation",
-    "Tags"
-]
+    original_rows = len(df)
 
-for column in text_columns:
-    df[column] = df[column].astype("string").str.strip()
+    # Remove exact duplicate records
+    df = df.drop_duplicates().copy()
 
-# Save cleaned dataset
-output_file = OUTPUT_DIR / "azure_cleaned.csv"
-df.to_csv(output_file, index=False)
+    duplicate_rows_removed = original_rows - len(df)
 
-# Create cleaning report
-report = pd.DataFrame({
-    "Metric": [
-        "Original Rows",
-        "Rows After Removing Duplicates",
-        "Duplicate Rows Removed",
-        "Remaining Missing Values",
-        "Invalid Dates",
-        "Invalid Cost Values"
-    ],
-    "Value": [
-        original_rows,
-        len(df),
-        original_rows - len(df),
-        int(df.isna().sum().sum()),
-        int(df["Date"].isna().sum()),
-        int(df["PreTaxCost"].isna().sum())
+    # Clean cost values before numeric conversion
+    cleaned_cost = (
+        df["PreTaxCost"]
+        .astype("string")
+        .str.replace("$", "", regex=False)
+        .str.replace(",", "", regex=False)
+        .str.strip()
+    )
+
+    # Convert cost values to numeric
+    df["PreTaxCost"] = pd.to_numeric(
+        cleaned_cost,
+        errors="coerce"
+    )
+
+    # Parse mixed date formats
+    df["Date"] = pd.to_datetime(
+        df["Date"],
+        errors="coerce",
+        format="mixed",
+        utc=True
+    )
+
+    # Clean text columns
+    text_columns = [
+        "SubscriptionId",
+        "MeterCategory",
+        "ResourceLocation",
+        "Tags"
     ]
-})
 
-report.to_csv(OUTPUT_DIR / "azure_cleaning_report.csv", index=False)
+    for column in text_columns:
+        df[column] = (
+            df[column]
+            .astype("string")
+            .str.strip()
+        )
 
-print("\nAZURE CLEANING REPORT")
-print(report.to_string(index=False))
-print("\nCleaned dataset saved:", output_file)
+    # Save cleaned dataset
+    df.to_csv(OUTPUT_FILE, index=False)
+
+    # Create cleaning report
+    report = pd.DataFrame({
+        "Metric": [
+            "Original Rows",
+            "Rows After Removing Duplicates",
+            "Duplicate Rows Removed",
+            "Remaining Missing Values",
+            "Invalid Dates",
+            "Invalid Cost Values",
+            "Total Valid PreTaxCost"
+        ],
+        "Value": [
+            original_rows,
+            len(df),
+            duplicate_rows_removed,
+            int(df.isna().sum().sum()),
+            int(df["Date"].isna().sum()),
+            int(df["PreTaxCost"].isna().sum()),
+            round(df["PreTaxCost"].sum(), 2)
+        ]
+    })
+
+    report.to_csv(REPORT_FILE, index=False)
+
+    print("\nAZURE CLEANING REPORT")
+    print("=" * 45)
+    print(report.to_string(index=False))
+
+    print("\nCleaned dataset saved:", OUTPUT_FILE)
+    print("Cleaning report saved:", REPORT_FILE)
+
+    return df
+
+
+if __name__ == "__main__":
+    clean_azure_data()

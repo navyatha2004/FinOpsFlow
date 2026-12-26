@@ -1,7 +1,8 @@
 Metric,Value
-Original Rows,120000
-Rows After Removing Duplicates,119998
-Duplicate Rows Removed,2
-Remaining Missing Values,20143
-Invalid Dates,0
-Invalid Cost Values,400
+Original Rows,120000.0
+Rows After Removing Duplicates,119998.0
+Duplicate Rows Removed,2.0
+Remaining Missing Values,19743.0
+Invalid Dates,0.0
+Invalid Cost Values,0.0
+Total Valid PreTaxCost,165368.19

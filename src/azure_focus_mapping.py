@@ -28,10 +28,15 @@ focus["ChargePeriodStart"] = pd.to_datetime(
 focus["ChargePeriodEnd"] = (
     focus["ChargePeriodStart"] + pd.Timedelta(days=1)
 )
-
-focus["BilledCost"] = pd.to_numeric(
-    df["PreTaxCost"], errors="coerce"
+cleaned_cost = (
+    df["PreTaxCost"]
+    .astype(str)
+    .str.replace("$", "", regex=False)
+    .str.replace(",", "", regex=False)
+    .str.strip()
 )
+
+focus["BilledCost"] = pd.to_numeric(cleaned_cost, errors="coerce")
 
 focus["EffectiveCost"] = focus["BilledCost"]
 
