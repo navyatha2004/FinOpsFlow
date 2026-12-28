@@ -60,7 +60,7 @@ python scripts/05_export_focus_parquet.py
 python scripts/06_finops_data_quality.py
 ```
 
-The processed counterparts are written to `data/processed/{aws,azure,gcp,telemetry}/`. The data generator defaults to one million mock rows per provider. Generate and benchmark the 10-million-row dataset with:
+The processed counterparts are written to `data/processed/{aws,azure,gcp,telemetry}/`. The data generator defaults to one million mock rows per provider and uses a fixed seed and date range, so rerunning it with the same row count produces the same mock inputs. Generate and benchmark the 10-million-row dataset with:
 
 ```powershell
 python scripts/03_generate_10m_parquet.py
