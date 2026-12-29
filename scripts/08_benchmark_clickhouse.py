@@ -2,23 +2,35 @@
 
 import statistics
 import time
+import http.client
+import base64
+import os
 import urllib.error
 import urllib.request
 
 
-CLICKHOUSE_URL = "http://127.0.0.1:8123/"
+CLICKHOUSE_URL = os.environ.get(
+    "CLICKHOUSE_HTTP_URL", "http://127.0.0.1:8123/"
+)
+CLICKHOUSE_USER = os.environ.get("CLICKHOUSE_USER", "finopsflow")
+CLICKHOUSE_PASSWORD = os.environ.get("CLICKHOUSE_PASSWORD", "finopsflow")
 EXPECTED_ROWS = 10_000_000
 SETUP_QUERIES = [
     "CREATE DATABASE IF NOT EXISTS finopsflow",
+    "DROP TABLE IF EXISTS finopsflow.costs",
     """CREATE TABLE IF NOT EXISTS finopsflow.costs (
     ServiceProviderName LowCardinality(String),
     UsageDate Date CODEC(DoubleDelta, ZSTD(1)),
     ServiceName LowCardinality(String),
-    EffectiveCost Decimal64(6) CODEC(ZSTD(1))
+    EffectiveCost Decimal64(6) CODEC(ZSTD(1)),
+    PROJECTION monthly_rollup (
+        SELECT toYYYYMM(UsageDate) AS BillingMonth, sum(EffectiveCost) AS EffectiveCost
+        GROUP BY BillingMonth
+    )
 )
 ENGINE = MergeTree
 PARTITION BY toYYYYMM(UsageDate)
-ORDER BY (toYYYYMM(UsageDate), ServiceProviderName, ServiceName)""",
+ORDER BY (UsageDate, ServiceProviderName, ServiceName)""",
     "TRUNCATE TABLE finopsflow.costs",
     """INSERT INTO finopsflow.costs
 SELECT 'AWS', toDate(date), service, toDecimal64(effective_cost, 6)
@@ -42,10 +54,16 @@ FORMAT TabSeparated
 
 
 def query(sql):
+    credentials = base64.b64encode(
+        f"{CLICKHOUSE_USER}:{CLICKHOUSE_PASSWORD}".encode("utf-8")
+    ).decode("ascii")
     request = urllib.request.Request(
         CLICKHOUSE_URL,
         data=sql.encode("utf-8"),
-        headers={"Content-Type": "text/plain; charset=utf-8"},
+        headers={
+            "Content-Type": "text/plain; charset=utf-8",
+            "Authorization": f"Basic {credentials}",
+        },
         method="POST",
     )
     try:
@@ -64,7 +82,12 @@ def wait_for_server(timeout_seconds=180):
         try:
             query("SELECT 1")
             return
-        except (RuntimeError, TimeoutError):
+        except (
+            RuntimeError,
+            TimeoutError,
+            ConnectionError,
+            http.client.RemoteDisconnected,
+        ):
             time.sleep(2)
     raise TimeoutError("ClickHouse did not become ready within 180 seconds")
 
