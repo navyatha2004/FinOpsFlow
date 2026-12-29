@@ -60,6 +60,23 @@ python scripts/05_export_focus_parquet.py
 python scripts/06_finops_data_quality.py
 ```
 
+Run the dashboard API helper tests with:
+
+```powershell
+python -m unittest discover -s tests
+```
+
+Start the local dashboard API separately:
+
+```powershell
+python scripts/serve_dashboard_api.py
+```
+
+The API serves the unit-economics mart at `http://127.0.0.1:8000/api/unit-economics`
+and resource anomalies at `http://127.0.0.1:8000/api/anomalies`. Set
+`FINOPSFLOW_DB_PATH` to use a DuckDB database outside the default processed-data
+location.
+
 The processed counterparts are written to `data/processed/{aws,azure,gcp,telemetry}/`. The data generator defaults to one million mock rows per provider and uses a fixed seed and date range, so rerunning it with the same row count produces the same mock inputs. Generate and benchmark the 10-million-row dataset with:
 
 ```powershell
