@@ -5,7 +5,7 @@
     "mandatory_columns_checked": 21,
     "mandatory_columns_present": 9,
     "mandatory_columns_missing": 12,
-    "null_violations": 4,
+    "null_violations": 2,
     "conditional_null_reviews": 1,
     "recommended_values_missing": 0,
     "blank_value_issues": 0,

@@ -1,68 +1,213 @@
-# FinOpsFlow Module 1 – Data Dictionary
 
-## Scope and source files
-This teaching pack contains synthetic provider-style data. Raw files are preserved under `data/raw/`; the pipeline writes derived files under `data/processed/`.
+# FinOpsFlow – Cloud Billing Data Dictionary
 
-| Input | Grain | Main purpose |
+## 1. Project Overview
+
+FinOpsFlow is a multi-cloud billing data processing project designed to collect, clean, standardize, and analyze cloud billing data from:
+
+- Amazon Web Services (AWS)
+- Microsoft Azure
+- Google Cloud Platform (GCP)
+
+The pipeline processes raw billing datasets, handles missing and duplicate records, maps provider-specific billing fields into a common FOCUS-inspired schema, and exports the unified dataset in CSV and Parquet formats.
+
+The standardized schema is FOCUS-inspired. It is not a claim of complete FOCUS 1.0 compliance.
+
+## 2. Input Datasets
+
+The project uses the following raw billing datasets:
+
+| Cloud Provider | Input File | Description |
 |---|---|---|
-| `aws_raw.csv` | AWS CUR-like line item | AWS usage, credits and commitment-covered usage |
-| `azure_raw.csv` | Azure usage record | Azure meter usage, refunds and reservation-related rows |
-| `gcp_raw.csv` | GCP billing export row | GCP service/SKU usage and credit metadata |
-| `telemetry/daily_active_users.csv` | User-day | Active-user metrics; not billing grain |
-| `telemetry/api_usage.csv` | Day-service | Request and latency metrics; not billing grain |
-| `telemetry/deployment_events.csv` | Deployment event | Release timeline for anomaly analysis |
+| AWS | `data/raw/aws/aws_cur_messy.csv` | AWS Cost and Usage Report billing data |
+| Azure | `data/raw/azure/azure_billing_messy.csv` | Azure subscription and resource billing data |
+| GCP | `data/raw/gcp/gcp_billing_messy.csv` | Google Cloud project and service billing data |
 
-## Standardized output: `focus_unified.parquet`
-The output is a practical FOCUS-inspired common subset. It is **not certified full FOCUS 1.0 conformance**. The pipeline intentionally leaves fields null when the source does not support a defensible value.
+### 2.1 AWS Source Fields
 
-| Output column | Meaning | Mapping / treatment |
+| Source Field | Description |
+|---|---|
+| `lineItem/UsageAccountId` | AWS account identifier |
+| `lineItem/ProductCode` | AWS service or product code |
+| `product/region` | AWS resource region |
+| `lineItem/UsageStartDate` | Usage start timestamp |
+| `lineItem/UnblendedCost` | Unblended usage cost |
+| `reservation/EffectiveCost` | Effective cost associated with reservation usage |
+| `resourceTags/user:Environment` | Environment resource tag |
+| `resourceTags/user:PlanTier` | Plan tier resource tag |
+
+### 2.2 Azure Source Fields
+
+| Source Field | Description |
+|---|---|
+| `SubscriptionId` | Azure subscription identifier |
+| `Date` | Billing or usage date |
+| `MeterCategory` | Azure service or meter category |
+| `ResourceLocation` | Resource location |
+| `PreTaxCost` | Cost before tax |
+| `Tags` | Resource tags |
+
+The selected Azure input dataset does not contain a billing currency field.
+
+### 2.3 GCP Source Fields
+
+| Source Field | Description |
+|---|---|
+| `project_id` | Google Cloud project identifier |
+| `service_description` | Cloud service description |
+| `usage_start_time` | Usage start timestamp |
+| `location_region` | Resource region |
+| `cost` | Billing cost |
+| `credits_amount` | Credits amount |
+| `labels` | Resource labels |
+
+The selected GCP input dataset does not contain a billing currency field.
+
+## 3. Standardized Output
+
+**Output files:**
+
+- `data/processed_large/unified/focus_unified.csv`
+- `data/processed_large/unified/focus_unified.parquet`
+
+The unified dataset contains 359,867 records and 19 standardized columns.
+
+### 3.1 Standardized Column Definitions
+
+| Standardized Field | Description | Source / Mapping |
 |---|---|---|
-| `ProviderName` | Cloud provider | AWS, Microsoft Azure, Google Cloud |
-| `PublisherName` | Publisher | Amazon Web Services, Microsoft, Google |
-| `BillingCurrency` | Currency of the billed amount | AWS `lineItem/CurrencyCode`; Azure `BillingCurrency`; GCP `currency` |
-| `BillingPeriodStart` | Inclusive billing period start | AWS billing-period field; Azure/GCP month derived from charge start |
-| `BillingPeriodEnd` | Exclusive billing period end | First day of following month, derived |
-| `ChargePeriodStart` | Start of usage/charge interval | Provider usage start or usage date |
-| `ChargePeriodEnd` | End of usage/charge interval | Provider usage end; Azure date plus one day |
-| `ChargeCategory` | Broad charge type | Usage, Credit, Purchase or Adjustment, based on provider charge metadata |
-| `ChargeClass` | Charge classification | Set to Regular because correction/reversal classification is not reliably supplied |
-| `ChargeDescription` | Human-readable charge/meter detail | Usage type, meter name or SKU description |
-| `BilledCost` | Exported billed amount in billing currency | AWS `UnblendedCost`; Azure `CostInBillingCurrency`; GCP `cost.amount`; negative values preserved |
-| `EffectiveCost` | Amortized/effective cost | Null: the source extracts do not provide enough consistent commitment amortization detail |
-| `ListCost` | List-price extended cost | AWS usage quantity × public on-demand rate; null for Azure/GCP because comparable list rates are not supplied |
-| `ContractedCost` | Contracted cost | Null because no defensible contracted amount is present |
-| `ConsumedQuantity` | Quantity consumed | Provider usage/quantity field |
-| `ConsumedUnit` | Unit for consumed quantity | Provider unit field, retained as supplied |
-| `PricingQuantity` | Quantity used for pricing | Set equal to consumed quantity where available |
-| `PricingUnit` | Unit used for pricing | Set equal to consumed unit |
-| `PricingCategory` | Pricing model/category | AWS line item type approximation; Azure pricing model; null for GCP |
-| `RegionId` | Provider region identifier | Provider region field |
-| `ResourceId` | Provider resource identifier | Resource ID/URI/name; missing values remain null |
-| `ResourceName` | Resource label/name | AWS SKU; Azure resource group; GCP resource name |
-| `ServiceName` | Service name | Provider product/service field |
-| `ServiceCategory` | Service grouping | AWS product code; Azure service family; GCP service description |
-| `SubAccountId` | Child account/project/subscription identifier | Azure subscription; GCP project; null for AWS in this extract |
-| `SubAccountName` | Child account display name | Azure invoice section; GCP project; null for AWS |
-| `CommitmentDiscountId` | Commitment/credit reference | AWS reservation or Savings Plan ARN; Azure reservation marker; GCP credit name (metadata only) |
-| `Tags` | Resource metadata as JSON text | AWS tags assembled from tag columns; Azure JSON tags; GCP labels assembled |
-| `ChargeId` | Provider charge/line-item identifier | AWS line item ID; null where not provided |
+| `BillingAccountId` | Identifier of the billing account or subscription | AWS: `lineItem/UsageAccountId`; Azure: `SubscriptionId`; GCP: unavailable |
+| `BillingAccountName` | Name of the billing account | Not available in the selected mapping scripts; null |
+| `ProviderName` | Name of the cloud provider | AWS: Amazon Web Services; Azure: Microsoft Azure; GCP: Google Cloud |
+| `ServiceName` | Name or category of the cloud service | AWS: `lineItem/ProductCode`; Azure: `MeterCategory`; GCP: `service_description` |
+| `RegionId` | Cloud resource region or location | AWS: `product/region`; Azure: `ResourceLocation`; GCP: `location_region` |
+| `ChargePeriodStart` | Start of the charge or usage period | AWS: `lineItem/UsageStartDate`; Azure: `Date`; GCP: `usage_start_time` |
+| `ChargePeriodEnd` | End of the charge period | Derived as the start timestamp plus one day |
+| `BilledCost` | Cost reported by the source billing dataset | AWS: `lineItem/UnblendedCost`; Azure: `PreTaxCost`; GCP: `cost` |
+| `EffectiveCost` | Effective cost after applying the available provider-specific cost logic | AWS: `reservation/EffectiveCost`; Azure: `BilledCost`; GCP: `cost` plus `credits_amount` |
+| `BillingCurrency` | Currency associated with the billing amount | AWS: USD; Azure and GCP: unavailable in selected source datasets, so null |
+| `ChargeCategory` | Category assigned to the billing charge | Set to `Usage` in the provider mapping scripts |
+| `Tags` | Resource metadata and labels | AWS: Environment and PlanTier tags; Azure: `Tags`; GCP: `labels` |
+| `ResourceId` | Unique identifier of a cloud resource | Not populated by the current provider mapping scripts |
+| `ResourceName` | Name of a cloud resource | Not populated by the current provider mapping scripts |
+| `SkuPriceId` | Identifier of the pricing SKU | Not populated by the current provider mapping scripts |
+| `ConsumedQuantity` | Quantity of cloud resources consumed | Not populated by the current provider mapping scripts |
+| `ConsumedUnit` | Unit used to measure resource consumption | Not populated by the current provider mapping scripts |
+| `SourceCloud` | Identifies the original cloud provider | AWS, Azure, or GCP; assigned during unification |
+| `ProjectId` | Google Cloud project identifier | GCP: `project_id`; null for AWS and Azure |
 
-## Source-specific cost interpretation
-- **AWS:** `lineItem/UnblendedCost` is used as `BilledCost`. It is not assumed to equal amortized `EffectiveCost`, especially for discounted and Savings Plan-covered rows. `ListCost` is estimated from usage quantity × public on-demand rate.
-- **Azure:** `CostInBillingCurrency` is used as `BilledCost`. `EffectivePrice` is a unit price, not an extended cost, so it is not copied into `EffectiveCost` or `ListCost`.
-- **GCP:** `cost.amount` is retained as `BilledCost`. `credits.name` is retained as metadata and used to classify credit-related rows; credits are not added a second time.
-- Negative costs are retained, not converted to positive values. Charge-category mapping is a documented approximation and should be reviewed against provider documentation and the FOCUS specification before production use.
+## 4. Cost Field Interpretation
 
-## Cleaning rules
-1. Preserve all raw files; never overwrite source CSVs.
-2. Remove fully identical duplicate rows only.
-3. Parse dates to UTC timestamps and numeric measures to numeric types.
-4. Parse Azure `Tags` JSON. Malformed/missing tags become `{}`.
-5. Do not fabricate missing resource IDs. Nulls remain null.
-6. Do not fill missing costs or quantities with zero.
-7. Telemetry is kept separate because its grain differs from billing. Do not calculate exact per-user cost without defining and documenting an allocation method.
+The cost fields are mapped according to the available source data.
 
-## Telemetry input columns
-- `daily_active_users.csv`: `activity_day`, `anon_user_key`, `subscription_tier`, `is_active`, `market`.
-- `api_usage.csv`: `day_key`, `service_bucket`, `request_count`, `successful_requests`, `p95_latency_ms`.
-- `deployment_events.csv`: `deployed_at`, `service_name`, `release_tag`, `change_note`.
+### AWS
+
+- `BilledCost` is mapped from `lineItem/UnblendedCost`.
+- `EffectiveCost` is mapped from `reservation/EffectiveCost`.
+- `BillingCurrency` is populated as USD in the current mapping.
+
+### Azure
+
+- `BilledCost` is mapped from `PreTaxCost`.
+- Currency symbols and commas are removed before converting the cost to numeric values.
+- `EffectiveCost` is set equal to `BilledCost`.
+- `BillingCurrency` is null because the selected input dataset does not contain a currency field.
+
+### GCP
+
+- `BilledCost` is mapped from `cost`.
+- `EffectiveCost` is calculated using `cost` plus `credits_amount`, with missing credit amounts treated as zero.
+- `BillingCurrency` is null because the selected input dataset does not contain a currency field.
+
+**Important:** Missing currency values are preserved as null rather than assuming that Azure and GCP costs are in USD. The current dataset therefore does not support a claim that all provider costs are expressed in a common currency.
+
+## 5. Data Cleaning and Preparation
+
+The pipeline performs data preparation before creating the standardized output.
+
+### 5.1 Missing Values
+
+- Missing values are identified during cleaning and validation.
+- Fields unavailable in the selected source datasets are represented as null in the standardized output.
+- Missing values are not replaced with unsupported assumptions.
+
+### 5.2 Duplicate Records
+
+- Duplicate billing records are identified and removed during provider-specific cleaning.
+- The cleaned datasets are used for the subsequent mapping and unification stages.
+
+### 5.3 Cost Cleaning
+
+- AWS cost fields are converted to numeric values.
+- Azure `PreTaxCost` values are cleaned by removing currency symbols and commas before numeric conversion.
+- GCP cost and credit fields are converted to numeric values.
+
+### 5.4 Date Standardization
+
+- Provider-specific date fields are converted into standardized timestamps.
+- The current mapping scripts derive `ChargePeriodEnd` by adding one day to `ChargePeriodStart`.
+
+### 5.5 Standardization
+
+- Provider-specific field names are mapped to common standardized column names.
+- The mapped provider datasets are combined into a unified dataset.
+- The unified dataset is exported in CSV and Parquet formats.
+
+## 6. Unified Dataset Summary
+
+The current unified Parquet dataset has the following characteristics:
+
+| Metric | Value |
+|---|---:|
+| Total records | 359,867 |
+| Total columns | 19 |
+| AWS records | 119,871 |
+| Azure records | 119,998 |
+| GCP records | 119,998 |
+| Output format | Parquet and CSV |
+
+### Provider Distribution
+
+| Provider | Records |
+|---|---:|
+| Amazon Web Services | 119,871 |
+| Microsoft Azure | 119,998 |
+| Google Cloud | 119,998 |
+| **Total** | **359,867** |
+
+## 7. Data Quality and FOCUS Compliance
+
+The project includes validation and a preliminary FOCUS compliance assessment.
+
+The current unified dataset follows a common FOCUS-inspired structure. However, the preliminary audit identified missing mandatory fields and null-value violations.
+
+Examples include:
+
+- Missing billing currency values for Azure and GCP.
+- Missing billing account identifiers for GCP.
+- Missing billing account names.
+- Other FOCUS fields that are not currently included in the 19-column schema.
+
+The current output should therefore be described as a **FOCUS-inspired standardized multi-cloud billing dataset**, not as a fully FOCUS 1.0-compliant dataset.
+
+Refer to `docs/FOCUS_COMPLIANCE_ASSESSMENT.md` for the preliminary compliance findings.
+
+## 8. Output Usage
+
+The standardized Parquet dataset can be used for:
+
+- Multi-cloud billing analysis.
+- Cloud provider cost comparisons, subject to currency limitations.
+- Service-level cost aggregation.
+- Daily and monthly cost reporting.
+- DuckDB analytical queries.
+- dbt data transformation and aggregation models.
+- ClickHouse analytical benchmarking.
+
+## 9. Important Limitations
+
+1. The current standardized schema contains 19 fields and is not the complete FOCUS 1.0 schema.
+2. Azure and GCP billing currency information is unavailable in the selected raw datasets.
+3. Some resource and pricing fields are not populated by the current mapping scripts.
+4. `ChargePeriodEnd` is currently derived by adding one day to the start timestamp.
+5. Cross-cloud cost comparisons require consistent currency information, which is not currently available for all providers.

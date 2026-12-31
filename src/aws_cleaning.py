@@ -20,6 +20,14 @@ cost_columns = [
 ]
 
 for column in cost_columns:
+    df[column] = (
+        df[column]
+        .astype("string")
+        .str.replace("$", "", regex=False)
+        .str.replace(",", "", regex=False)
+        .str.strip()
+    )
+
     df[column] = pd.to_numeric(df[column], errors="coerce")
 
 # Convert usage date to datetime

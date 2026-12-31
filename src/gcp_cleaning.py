@@ -13,8 +13,25 @@ original_rows = len(df)
 # Remove exact duplicate records
 df = df.drop_duplicates().copy()
 
-# Convert cost and credits to numeric
+# Clean currency prefixes and convert cost to numeric
+df["cost"] = (
+    df["cost"]
+    .astype("string")
+    .str.replace("USD", "", regex=False)
+    .str.replace(",", "", regex=False)
+    .str.strip()
+)
+
 df["cost"] = pd.to_numeric(df["cost"], errors="coerce")
+
+df["credits_amount"] = (
+    df["credits_amount"]
+    .astype("string")
+    .str.replace("USD", "", regex=False)
+    .str.replace(",", "", regex=False)
+    .str.strip()
+)
+
 df["credits_amount"] = pd.to_numeric(
     df["credits_amount"], errors="coerce"
 )
