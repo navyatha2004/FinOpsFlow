@@ -8,3 +8,5 @@ __pycache__/
 target/
 logs/
 dbt_packages/
+
+data/processed_large/analytics/
